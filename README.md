@@ -33,7 +33,7 @@ pnpm run typecheck
 pnpm test
 pnpm run lint:check
 pnpm run build      # 生成 dist/main.js、dist/plugin.json、dist/LICENSE
-pnpm run package    # 生成 dist/plugscape-plugin-jcy-1.0.0.zip
+pnpm run package    # 生成 dist/plugscape-plugin-jcy-1.0.1.zip
 ```
 
 `@plugscape/sdk` 与 `@plugscape/testing` 来自 GitHub Packages，首次安装需要具有 `read:packages` 权限的 `NODE_AUTH_TOKEN`。项目 `.npmrc` 只声明了 `@muedsa` 的 registry；pnpm 会忽略仓库级的 token 配置，请把 `//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}` 放进用户级 `.npmrc`，或通过环境变量提供令牌。
@@ -100,7 +100,7 @@ pnpm run package    # 生成 dist/plugscape-plugin-jcy-1.0.0.zip
 ## 安装
 
 1. 构建并打包：`pnpm run package`。
-2. 在 Plugscape 打开「插件源 → 安装插件」，选择 `dist/plugscape-plugin-jcy-1.0.0.zip`。
+2. 在 Plugscape 打开「插件源 → 安装插件」，选择 `dist/plugscape-plugin-jcy-1.0.1.zip`。
 3. 启用插件后可「进入」查看插件首页或打开「追番日历」自定义页面，或在应用首页「管理渠道」订阅六个栏目之一。
 
 插件清单权限：`network`、`storage`、`pages`。
