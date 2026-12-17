@@ -48,13 +48,14 @@ pnpm run package    # 生成 dist/plugscape-plugin-jcy-1.0.0.zip
 - **API JSON**：请求用 `codec.encodeText(..., "utf-8")` 编码；响应用 `json.parse(bytes)` 直接从 UTF-8 字节解析 JSON，省掉 JS 的 UTF-8 编解码和 `JSON.parse`。Bootstrap 解密后的密钥 JSON 与动态寻址响应也走原生 `json.parse`。
 - **HLS data URI**：`binary.transform(lines.join("\n"), [{ op: "encodeText" }, { op: "base64Encode" }])` 一次完成合并播放列表的 UTF-8 编码与 Base64。
 - 已经原生化的还有 `crypto.hmac`（V3 / bootstrap / deviceSecret）、`crypto.digest`（MD5 请求签名）、`crypto.randomBytes`（nonce、V3 临时 key、设备号）、`crypto.decrypt`（bootstrap AES-256-CBC）和 `http.fetch`。
+- **Blowfish 阶段复用**：单次 `v3Decrypt` 内按算法链下标缓存已展开的 P/S 表；同一响应的 ECSM 多个分块共享该阶段时只展开一次，生命周期只覆盖本次调用，不跨请求或密钥复用。独立 `magicBlowfishDecrypt` 入口仍每次展开，签名与输出不变。
 - MagicXOR、变体 RC4、TEA、ChaCha20、定制 Blowfish 与 ECSM 拆块没有等价的 SDK 原语，仍在 JS 中实现；它们是自定义协议算法，不能直接替换成标准 AES 或 RC4。
 
 ### 测试
 
 默认 `pnpm test` 全离线：`createMockHost` 安装宿主桥，用真实线上抓取的一条 V3 响应链做固定向量，其余响应在测试里构造。
 
-- `test/magic.test.ts`：MagicXOR、变体 RC4、自定义 Base64、ChaCha20→TEA→Blowfish→Base64 真实链、V3 `v3Encrypt` 与参考脚本确定性向量逐字节一致、HMAC 篡改拒绝、ECSM 分块拼接。
+- `test/magic.test.ts`：MagicXOR、变体 RC4、自定义 Base64、ChaCha20→TEA→Blowfish→Base64 真实链、V3 `v3Encrypt` 与参考脚本确定性向量逐字节一致、HMAC 篡改拒绝、ECSM 分块拼接，以及 Blowfish 四块/多阶段/换密钥/非法长度与填充/截断/未知算法/缺失密钥等有效合成分块向量。
 - `test/bootstrap.test.ts`：bootstrap JPEG 合成夹具（当前/上一 slot、篡改拒绝）、端点对象/字符串转换、`refreshBootstrap` 的动态寻址与缓存。
 - `test/api.test.ts`：默认主机回退、`403` 无 data 触发 bootstrap 自愈、新 `signSecret`/`deviceSecret` 验证。
 - `test/plugin.test.ts`：V3 请求头/签名/body 解密、设备号生成、加密响应、首页与轮播过滤、渠道缓存、搜索分页、动态目录与 `filters`、详情/多线路/相关推荐、取流（VIP 跳过、setting 优先、playlist data URI）、弹幕。

@@ -283,14 +283,21 @@ function blowfishDecryptBlock(
   state[1] = right;
 }
 
-export function magicBlowfishDecrypt(
-  data: Uint8Array,
-  key: Uint8Array,
-): Uint8Array {
+interface BlowfishSchedule {
+  p: Uint32Array;
+  sboxes: Uint32Array[];
+}
+
+function validateBlowfishInput(data: Uint8Array, key: Uint8Array): void {
   ensureBlowfishTables();
   if (!bfP0 || !bfS0) throw new Error("blowfish tables unavailable");
   if (data.length % 8 !== 0) throw new Error("bad BF block length");
   if (!key.length) throw new Error("empty BF key");
+}
+
+/** 独立副本：展开 P/S 表，调用方不得原地修改。 */
+function expandBlowfishSchedule(key: Uint8Array): BlowfishSchedule {
+  if (!bfP0 || !bfS0) throw new Error("blowfish tables unavailable");
   const p = new Uint32Array(bfP0);
   const sboxes = bfS0.map((table) => new Uint32Array(table));
   let keyIndex = 0;
@@ -315,7 +322,16 @@ export function magicBlowfishDecrypt(
       sboxes[table][index + 1] = state[1];
     }
   }
+  return { p, sboxes };
+}
+
+function decryptBlowfishData(
+  data: Uint8Array,
+  schedule: BlowfishSchedule,
+): Uint8Array {
+  const { p, sboxes } = schedule;
   const out = new Uint8Array(data.length);
+  const state: [number, number] = [0, 0];
   for (let offset = 0; offset < data.length; offset += 8) {
     state[0] = readU32BE(data, offset);
     state[1] = readU32BE(data, offset + 4);
@@ -328,6 +344,30 @@ export function magicBlowfishDecrypt(
     throw new Error("bad BF pad");
   }
   return out.subarray(0, out.length - pad);
+}
+
+export function magicBlowfishDecrypt(
+  data: Uint8Array,
+  key: Uint8Array,
+): Uint8Array {
+  validateBlowfishInput(data, key);
+  return decryptBlowfishData(data, expandBlowfishSchedule(key));
+}
+
+/** v3Decrypt 内部按算法下标缓存：同一响应同一 Blowfish 阶段只展开一次。 */
+function decryptBlowfishStage(
+  data: Uint8Array,
+  key: Uint8Array,
+  schedules: Array<BlowfishSchedule | undefined>,
+  index: number,
+): Uint8Array {
+  validateBlowfishInput(data, key);
+  let schedule = schedules[index];
+  if (!schedule) {
+    schedule = expandBlowfishSchedule(key);
+    schedules[index] = schedule;
+  }
+  return decryptBlowfishData(data, schedule);
 }
 
 /* ==================== MagicSDK V3 封包 / 解包 ==================== */
@@ -457,6 +497,7 @@ export async function v3Decrypt(
   }
 
   const ciphertext = body.subarray(13 + obfuscatedLength + keyLength);
+  const blowfishSchedules: Array<BlowfishSchedule | undefined> = [];
   async function decryptBuffer(buffer: Uint8Array): Promise<Uint8Array> {
     let current = buffer;
     for (let index = algorithms.length - 1; index >= 0; index -= 1) {
@@ -466,7 +507,11 @@ export async function v3Decrypt(
       }
       const key = keys[index];
       if (!key) throw new Error("V3 key missing");
-      current = await decryptor(current, key);
+      if (algorithms[index] === 0x75) {
+        current = decryptBlowfishStage(current, key, blowfishSchedules, index);
+      } else {
+        current = await decryptor(current, key);
+      }
     }
     return current;
   }
